@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { k, WardPage } from "@/components/nurse-ward/ui";
 import { mayReadEuNames } from "@/lib/eu/cover";
 import { loadEuList } from "@/lib/eu/list";
+import { nurseWardV2LiveFor } from "@/lib/nurse/feature";
 import { requireNurseScope } from "@/lib/nurse/scope";
 import { loadBedBoard } from "@/lib/wards/board";
 import { nurseWardIds, nurseWardTabs } from "@/lib/wards/data";
@@ -62,5 +64,23 @@ export default async function NurseBedsPage({
     euRead?.board ?? (await loadBedBoard(scope.hospitalId, wardId, { patients: "names", tabs }));
   if (!data) notFound();
   const eu = euRead?.eu ?? null;
-  return <NurseBoardClient key={wardId} data={data} hospitalId={scope.hospitalId} eu={eu} />;
+  const board = <NurseBoardClient key={wardId} data={data} hospitalId={scope.hospitalId} eu={eu} />;
+  // ADR 0546: with the ward desk on, the live ward plan (reused as it is) under prototype v82's page head.
+  if (!nurseWardV2LiveFor(scope.hospitalId)) return board;
+  const n = (st: string) => data.beds.filter((b) => b.state === st).length;
+  return (
+    <WardPage
+      title={`Bed board · ${data.ward.name}`}
+      now={new Date()}
+      stats={[
+        [n("occupied"), "occupied"],
+        [n("free"), "free"],
+        [data.waiting.length, "waiting for a bed"],
+      ]}
+    >
+      <div className={k("cf-card")} style={{ padding: 14 }}>
+        {board}
+      </div>
+    </WardPage>
+  );
 }

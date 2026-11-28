@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { DeskShell } from "@/components/reception/shell";
 import { DeskDialog, Icon } from "@/components/reception/ui";
@@ -84,6 +84,23 @@ const KEYS: readonly (readonly [string, readonly string[]])[] = [
   ["This list", ["?"]],
 ];
 
+const BIG_KEY = "wardBig";
+const readBig = () => {
+  try {
+    return localStorage.getItem(BIG_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+const subscribeBig = (on: () => void) => {
+  window.addEventListener(BIG_KEY, on);
+  window.addEventListener("storage", on);
+  return () => {
+    window.removeEventListener(BIG_KEY, on);
+    window.removeEventListener("storage", on);
+  };
+};
+
 const typing = (t: EventTarget | null) =>
   t instanceof HTMLElement &&
   (t.isContentEditable ||
@@ -117,6 +134,14 @@ export function NurseWardFrame({
   const [seenPath, setSeenPath] = useState(path);
   const [now, setNow] = useState(() => new Date(data.nowIso));
   const qRef = useRef<HTMLInputElement>(null);
+  // v82's larger text and stronger contrast, remembered on this device only (the server draws it off).
+  const big = useSyncExternalStore(subscribeBig, readBig, () => false);
+  const toggleBig = () => {
+    try {
+      localStorage.setItem(BIG_KEY, big ? "" : "1");
+    } catch {}
+    window.dispatchEvent(new Event(BIG_KEY));
+  };
 
   if (seenPath !== path) {
     setSeenPath(path);
@@ -184,224 +209,241 @@ export function NurseWardFrame({
   const em = data.emergencies;
 
   return (
-    <DeskShell
-      label="Ward desk"
-      priv={false}
-      offline={false}
-      banner={null}
-      rail={rail}
-      setRail={setRail}
-      drawer={drawer}
-      setDrawer={setDrawer}
-      hospitalName={data.hospitalName}
-      user={{ name: data.userName, place: data.place }}
-      syncText="Saved to the hospital record"
-      onKeys={() => setSheet(true)}
-      onSwitchUser={() => router.push("/accounts")}
-      onEmergency={() => router.push("/nurse/resus")}
-      toast={null}
-      clearToast={() => {}}
-      side={
-        <>
-          <Link
-            href={data.inCharge ? "/nurse" : "/nurse/patients"}
-            prefetch={false}
-            className={k("today")}
-            aria-label={`${data.wardName} now: ${data.patients} patients, ${data.dueHour} due, ${data.overdue} overdue`}
+    <div className={k(big && "bigText")}>
+      <DeskShell
+        label="Ward desk"
+        dockExtra={
+          <button
+            type="button"
+            className={k("ib")}
+            role="switch"
+            aria-checked={big}
+            onClick={toggleBig}
+            aria-label="Larger text"
+            title="Larger text and stronger contrast"
           >
-            <span className={k("tt", "full")}>
-              <span>
-                {data.wardName} · {dayWord(now)}
+            <b style={{ fontSize: 14 }}>Aa</b>
+          </button>
+        }
+        priv={false}
+        offline={false}
+        banner={null}
+        rail={rail}
+        setRail={setRail}
+        drawer={drawer}
+        setDrawer={setDrawer}
+        hospitalName={data.hospitalName}
+        user={{ name: data.userName, place: data.place }}
+        syncText="Saved to the hospital record"
+        onKeys={() => setSheet(true)}
+        onSwitchUser={() => router.push("/accounts")}
+        onEmergency={() => router.push("/nurse/resus")}
+        toast={null}
+        clearToast={() => {}}
+        side={
+          <>
+            <Link
+              href={data.inCharge ? "/nurse" : "/nurse/patients"}
+              prefetch={false}
+              className={k("today")}
+              aria-label={`${data.wardName} now: ${data.patients} patients, ${data.dueHour} due, ${data.overdue} overdue`}
+            >
+              <span className={k("tt", "full")}>
+                <span>
+                  {data.wardName} · {dayWord(now)}
+                </span>
+                <b className={k("mono")}>{hm(now)}</b>
               </span>
-              <b className={k("mono")}>{hm(now)}</b>
-            </span>
-            <span className={k("ring", "railOnly")} aria-hidden="true">
-              <svg viewBox="0 0 56 56">
-                <circle
-                  cx="28"
-                  cy="28"
-                  r="24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeOpacity=".16"
-                  strokeWidth="3.5"
-                />
-                <circle
-                  cx="28"
-                  cy="28"
-                  r="24"
-                  fill="none"
-                  stroke="var(--next)"
-                  strokeWidth="3.5"
-                  strokeLinecap="round"
-                  strokeDasharray={`${(ringC * pct).toFixed(1)} ${ringC.toFixed(1)}`}
-                  transform="rotate(-90 28 28)"
-                />
-              </svg>
-              <b className={k("mono")}>{hm(now)}</b>
-            </span>
-            <span className={k("rs", "railOnly")}>
-              <span>
-                <b>{data.dueHour}</b>
-                <small>due</small>
+              <span className={k("ring", "railOnly")} aria-hidden="true">
+                <svg viewBox="0 0 56 56">
+                  <circle
+                    cx="28"
+                    cy="28"
+                    r="24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeOpacity=".16"
+                    strokeWidth="3.5"
+                  />
+                  <circle
+                    cx="28"
+                    cy="28"
+                    r="24"
+                    fill="none"
+                    stroke="var(--next)"
+                    strokeWidth="3.5"
+                    strokeLinecap="round"
+                    strokeDasharray={`${(ringC * pct).toFixed(1)} ${ringC.toFixed(1)}`}
+                    transform="rotate(-90 28 28)"
+                  />
+                </svg>
+                <b className={k("mono")}>{hm(now)}</b>
               </span>
-              <span>
-                <b>{data.overdue}</b>
-                <small>late</small>
+              <span className={k("rs", "railOnly")}>
+                <span>
+                  <b>{data.dueHour}</b>
+                  <small>due</small>
+                </span>
+                <span>
+                  <b>{data.overdue}</b>
+                  <small>late</small>
+                </span>
               </span>
-            </span>
-            <span className={k("ts", "full")}>
-              <span>
-                <b>{data.patients}</b>
-                <small>{data.inCharge ? "on the ward" : "my patients"}</small>
+              <span className={k("ts", "full")}>
+                <span>
+                  <b>{data.patients}</b>
+                  <small>{data.inCharge ? "on the ward" : "my patients"}</small>
+                </span>
+                <span>
+                  <b>{data.dueHour}</b>
+                  <small>due this hour</small>
+                </span>
+                <span>
+                  <b>{data.overdue}</b>
+                  <small>overdue</small>
+                </span>
               </span>
-              <span>
-                <b>{data.dueHour}</b>
-                <small>due this hour</small>
+              <span className={k("tb", "full")} aria-hidden="true">
+                <i style={{ width: `${Math.round(pct * 100)}%` }} />
               </span>
-              <span>
-                <b>{data.overdue}</b>
-                <small>overdue</small>
-              </span>
-            </span>
-            <span className={k("tb", "full")} aria-hidden="true">
-              <i style={{ width: `${Math.round(pct * 100)}%` }} />
-            </span>
-            <span className={k("tf", "full")}>{data.todoSoon} to do now or within the hour</span>
-          </Link>
+              <span className={k("tf", "full")}>{data.todoSoon} to do now or within the hour</span>
+            </Link>
 
-          <nav className={k("nav")} aria-label="Ward desk">
-            {nav.map(([label, href, icon, count]) => (
-              <Link
-                key={label}
-                href={href}
-                prefetch={false}
-                className={k("nv", href === here && "on")}
-                aria-current={href === here ? "page" : undefined}
-                title={label}
-              >
-                <WIcon n={icon} />
-                <span className={k("lbl")}>{label}</span>
-                {count !== "" ? <em>{count}</em> : null}
-              </Link>
-            ))}
+            <nav className={k("nav")} aria-label="Ward desk">
+              {nav.map(([label, href, icon, count]) => (
+                <Link
+                  key={label}
+                  href={href}
+                  prefetch={false}
+                  className={k("nv", href === here && "on")}
+                  aria-current={href === here ? "page" : undefined}
+                  title={label}
+                >
+                  <WIcon n={icon} />
+                  <span className={k("lbl")}>{label}</span>
+                  {count !== "" ? <em>{count}</em> : null}
+                </Link>
+              ))}
+              {em.length ? (
+                <Link
+                  href={`/nurse/patients/${em[0]!.patientUserId}`}
+                  prefetch={false}
+                  className={k("nv", "navEm")}
+                  title="Emergency review"
+                >
+                  <WIcon n="check" />
+                  <span className={k("lbl")}>Emergency review</span>
+                  <em>{em.length}</em>
+                  <i className={k("dot")} aria-hidden="true" />
+                </Link>
+              ) : null}
+            </nav>
+
+            {data.onShift.length ? (
+              <>
+                <div className={k("rule")} aria-hidden="true" />
+                <div className={k("secH", "full")}>
+                  On shift
+                  <small>{data.inCharge ? "on your ward now" : "with you today"}</small>
+                </div>
+                <div className={k("clw", "full")}>
+                  <div className={k("cl2")}>
+                    {data.onShift.map((n) => (
+                      <span key={n.id} className={k("ck2", n.me && "on")} title={n.name}>
+                        <span className={k("box")} aria-hidden="true">
+                          <Icon n="tick" size={10} w={3.4} />
+                        </span>
+                        <span className={k("cn")}>
+                          {n.name}
+                          {n.me ? " (you)" : ""}
+                        </span>
+                        <span className={k("cm")}>{n.patients}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </>
+            ) : null}
+          </>
+        }
+        top={
+          <>
+            <div className={k("seg")} role="group" aria-label="View">
+              {seg.map(([label, href]) => (
+                <Link
+                  key={label}
+                  href={href}
+                  prefetch={false}
+                  className={k(href === here && "on")}
+                  aria-current={href === here ? "page" : undefined}
+                >
+                  {label === "Ward overview" ? "Ward" : label}
+                </Link>
+              ))}
+            </div>
+            <span className={k("grow")} />
             {em.length ? (
               <Link
                 href={`/nurse/patients/${em[0]!.patientUserId}`}
                 prefetch={false}
-                className={k("nv", "navEm")}
-                title="Emergency review"
+                className={k("prepill")}
               >
-                <WIcon n="check" />
-                <span className={k("lbl")}>Emergency review</span>
-                <em>{em.length}</em>
-                <i className={k("dot")} aria-hidden="true" />
+                <span className={k("pulse")} aria-hidden="true" />
+                <b>{em.length}</b>
+                <span className={k("tl")}>need emergency review</span>
               </Link>
             ) : null}
-          </nav>
-
-          {data.onShift.length ? (
-            <>
-              <div className={k("rule")} aria-hidden="true" />
-              <div className={k("secH", "full")}>
-                On shift
-                <small>{data.inCharge ? "on your ward now" : "with you today"}</small>
-              </div>
-              <div className={k("clw", "full")}>
-                <div className={k("cl2")}>
-                  {data.onShift.map((n) => (
-                    <span key={n.id} className={k("ck2", n.me && "on")} title={n.name}>
-                      <span className={k("box")} aria-hidden="true">
-                        <Icon n="tick" size={10} w={3.4} />
-                      </span>
-                      <span className={k("cn")}>
-                        {n.name}
-                        {n.me ? " (you)" : ""}
-                      </span>
-                      <span className={k("cm")}>{n.patients}</span>
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </>
-          ) : null}
-        </>
-      }
-      top={
-        <>
-          <div className={k("seg")} role="group" aria-label="View">
-            {seg.map(([label, href]) => (
-              <Link
-                key={label}
-                href={href}
-                prefetch={false}
-                className={k(href === here && "on")}
-                aria-current={href === here ? "page" : undefined}
-              >
-                {label === "Ward overview" ? "Ward" : label}
-              </Link>
-            ))}
-          </div>
-          <span className={k("grow")} />
-          {em.length ? (
-            <Link
-              href={`/nurse/patients/${em[0]!.patientUserId}`}
-              prefetch={false}
-              className={k("prepill")}
+            <form
+              className={k("srch")}
+              role="search"
+              onSubmit={(e) => {
+                e.preventDefault();
+                router.push(
+                  `/nurse/patients${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`,
+                );
+              }}
             >
-              <span className={k("pulse")} aria-hidden="true" />
-              <b>{em.length}</b>
-              <span className={k("tl")}>need emergency review</span>
-            </Link>
-          ) : null}
-          <form
-            className={k("srch")}
-            role="search"
-            onSubmit={(e) => {
-              e.preventDefault();
-              router.push(`/nurse/patients${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`);
-            }}
+              <label style={{ display: "block" }}>
+                <span className={k("sr")}>Find a patient or bed</span>
+                <Icon n="search" size={16} w={2} />
+                <input
+                  ref={qRef}
+                  type="search"
+                  autoComplete="off"
+                  placeholder="Find a patient or bed  /"
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                />
+              </label>
+            </form>
+          </>
+        }
+        after={
+          <DeskDialog
+            open={sheet}
+            onClose={() => setSheet(false)}
+            label="Keyboard shortcuts"
+            tile="keys"
+            title="Keyboard shortcuts"
+            lead="Letters work when you are not typing in a box."
           >
-            <label style={{ display: "block" }}>
-              <span className={k("sr")}>Find a patient or bed</span>
-              <Icon n="search" size={16} w={2} />
-              <input
-                ref={qRef}
-                type="search"
-                autoComplete="off"
-                placeholder="Find a patient or bed  /"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-              />
-            </label>
-          </form>
-        </>
-      }
-      after={
-        <DeskDialog
-          open={sheet}
-          onClose={() => setSheet(false)}
-          label="Keyboard shortcuts"
-          tile="keys"
-          title="Keyboard shortcuts"
-          lead="Letters work when you are not typing in a box."
-        >
-          <div className={k("kys")}>
-            {KEYS.map(([what, ks]) => (
-              <div key={what} className={k("ky")}>
-                <span>{what}</span>
-                <span className={k("kk")}>
-                  {ks.map((x) => (
-                    <kbd key={x}>{x}</kbd>
-                  ))}
-                </span>
-              </div>
-            ))}
-          </div>
-        </DeskDialog>
-      }
-    >
-      <div className={k("wd")}>{children}</div>
-    </DeskShell>
+            <div className={k("kys")}>
+              {KEYS.map(([what, ks]) => (
+                <div key={what} className={k("ky")}>
+                  <span>{what}</span>
+                  <span className={k("kk")}>
+                    {ks.map((x) => (
+                      <kbd key={x}>{x}</kbd>
+                    ))}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </DeskDialog>
+        }
+      >
+        <div className={k("wd")}>{children}</div>
+      </DeskShell>
+    </div>
   );
 }

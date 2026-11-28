@@ -7674,3 +7674,10 @@ a.btn {
   background: var(--acc);
   color: var(--accon);
 }
+/* v82's larger text and stronger contrast (html.big in the prototype), on the whole desk. */
+.bigText [data-desk] {
+  zoom: 1.12;
+  height: calc(100dvh / 1.12);
+  --ink3: var(--ink2);
+  --line: var(--line2);
+}

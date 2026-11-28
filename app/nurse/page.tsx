@@ -16,6 +16,7 @@ import {
 import { IncomingIntakesPanel } from "@/components/intake/incoming-panel";
 import { CautionNotice } from "@/components/medsync/caution-notice";
 import { StaffNotices } from "@/components/medsync/staff-notices";
+import { WardCalendarSide, WardLayoutCard } from "@/components/nurse-ward/overview-panels";
 import { Kpis, NextUp, OnToday, PatientRows } from "@/components/nurse-ward/screens";
 import { WardPage } from "@/components/nurse-ward/ui";
 import { NURSE_TASKS_COPY } from "@/content/nurse-tasks";
@@ -297,7 +298,8 @@ function PlaceholderCard({
 async function WardOverview() {
   const f = await loadDeskFrame();
   if (!f.inCharge) redirect("/nurse/patients");
-  const wards = await loadWardOverview(await requireNurseScope());
+  const scope = await requireNurseScope();
+  const wards = await loadWardOverview(scope);
   const now = new Date();
   const w = wards[0];
   const em = f.list.filter((p) => p.news.emergency);
@@ -311,10 +313,12 @@ async function WardOverview() {
         [em.length, "need emergency review"],
         [w?.waitingForBed ?? "—", "waiting for a bed"],
       ]}
+      side={<WardCalendarSide scope={scope} />}
     >
       {wards.map((x) => (
         <Kpis key={x.wardId} f={x} />
       ))}
+      <WardLayoutCard scope={scope} />
       <OnToday nurses={f.onShift} />
       <NextUp items={f.todo} now={now} />
       <PatientRows

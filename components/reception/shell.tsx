@@ -42,6 +42,7 @@ export function DeskShell({
   side,
   top,
   after,
+  dockExtra,
   children,
 }: {
   /** The sidebar's accessible name. */
@@ -66,6 +67,8 @@ export function DeskShell({
   side: ReactNode;
   top: ReactNode;
   after?: ReactNode;
+  /** An extra switch in the user dock (the ward desk's larger text, ADR 0546). */
+  dockExtra?: ReactNode;
   children: ReactNode;
 }) {
   const { resolvedTheme, setTheme } = useTheme();
@@ -134,6 +137,7 @@ export function DeskShell({
                     <Icon n={dark ? "sun" : "moon"} size={17} w={1.9} />
                   </button>
                 ) : null}
+                {dockExtra}
                 <button
                   type="button"
                   className={c("ib")}

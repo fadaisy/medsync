@@ -1,9 +1,15 @@
 import type { Metadata } from "next";
 
 import { IncomingBoard } from "@/app/reception/incoming/_components/incoming-board";
+import { IncomingCards } from "@/components/nurse-ward/incoming";
+import { k, WardPage } from "@/components/nurse-ward/ui";
 import { fetchIncomingPreArrivals } from "@/lib/emergency/queries";
 import { listHospitalDepartments } from "@/lib/intake/queries";
+import { myNotices } from "@/lib/notices/read";
+import { loadDeskFrame } from "@/lib/nurse/desk-frame";
+import { nurseWardV2LiveFor } from "@/lib/nurse/feature";
 import { requireNurseScope } from "@/lib/nurse/scope";
+import { careRequestsLiveFor } from "@/lib/requests/feature";
 import { DEFAULT_TIME_ZONE, startOfLocalDay } from "@/supabase/functions/_shared/slots";
 import { markArrivedAction, searchPatientsAction, updatePreArrivalAction } from "./actions";
 
@@ -32,6 +38,45 @@ export default async function NurseIncomingPage() {
     listHospitalDepartments(facilityId),
   ]);
   const closed = closedRecent.filter((r) => r.createdAt >= dayStart);
+  const board = (
+    <IncomingBoard
+      open={open}
+      closed={closed}
+      facilityId={facilityId}
+      departments={departments}
+      actions={{
+        update: updatePreArrivalAction,
+        arrived: markArrivedAction,
+        search: searchPatientsAction,
+      }}
+      queueHref="/nurse/triage"
+    />
+  );
+  // ADR 0546: with the ward desk on, prototype v82's Incoming: who is coming to the ward, then the hospital's pre-alerts.
+  if (nurseWardV2LiveFor(scope.hospitalId)) {
+    const f = await loadDeskFrame();
+    const notices = careRequestsLiveFor(scope.hospitalId)
+      ? await myNotices(scope.userId, ["ward_incoming"])
+      : [];
+    return (
+      <WardPage
+        title="Incoming"
+        now={new Date()}
+        stats={[
+          [notices.length, "coming to the ward"],
+          [open.length, "pre-alerts on the way"],
+        ]}
+      >
+        <IncomingCards notices={notices} ward={f.wardName} />
+        <div className={k("cf-grp")} style={{ padding: "0 2px" }}>
+          Pre-alerts to the hospital<em>acknowledge, ready, arrived</em>
+        </div>
+        <div className={k("cf-card")} style={{ padding: 14 }}>
+          {board}
+        </div>
+      </WardPage>
+    );
+  }
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-9">
@@ -47,18 +92,7 @@ export default async function NurseIncomingPage() {
         </p>
       </header>
 
-      <IncomingBoard
-        open={open}
-        closed={closed}
-        facilityId={facilityId}
-        departments={departments}
-        actions={{
-          update: updatePreArrivalAction,
-          arrived: markArrivedAction,
-          search: searchPatientsAction,
-        }}
-        queueHref="/nurse/triage"
-      />
+      {board}
     </div>
   );
 }
