@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 
+import { AssignRow } from "@/components/nurse-ward/assign";
+import { k, WardPage } from "@/components/nurse-ward/ui";
 import { db } from "@/db";
 import { staffAffiliations } from "@/db/schema/clinician-profiles";
 import { hospitalWards } from "@/db/schema/hospital-wards";
@@ -9,6 +11,8 @@ import { nursingAssignments } from "@/db/schema/nurse-workspace";
 import { patientProfiles } from "@/db/schema/patient-profiles";
 import { cadres } from "@/db/schema/reference-data";
 import { users } from "@/db/schema/users";
+import { loadDeskFrame } from "@/lib/nurse/desk-frame";
+import { nurseWardV2LiveFor } from "@/lib/nurse/feature";
 import { NURSE_CADRE_CODES, requireNurseScope } from "@/lib/nurse/scope";
 import { AssignForm } from "./_components/assign-form";
 
@@ -82,6 +86,39 @@ export default async function NurseAssignmentsPage() {
     )
     .orderBy(desc(nursingAssignments.startsAt))
     .limit(200);
+
+  // ADR 0546: with the ward desk on, prototype v82's Assign nurses: a row per patient, each with its nurse.
+  if (nurseWardV2LiveFor(scope.hospitalId)) {
+    const f = await loadDeskFrame();
+    const now = new Date();
+    const nurseOf = new Map(active.map((a) => [a.patientId, a.nurseId]));
+    return (
+      <WardPage
+        title="Assign nurses"
+        now={now}
+        stats={f.onShift.map((n) => [n.patients, n.name.split(" ")[0] ?? n.name] as const)}
+      >
+        <div className={k("cf-card")}>
+          <div className={k("cf-grp")}>
+            Today<em>changes show on each nurse&rsquo;s desk at once</em>
+          </div>
+          {f.list.length ? (
+            f.list.map((p) => (
+              <AssignRow
+                key={p.patientUserId}
+                p={p}
+                nurses={nurses.map((n) => ({ id: n.id, name: n.fullName ?? n.email ?? "Nurse" }))}
+                current={nurseOf.get(p.patientUserId) ?? null}
+                wardId={scope.inChargeWardIds[0] ?? null}
+              />
+            ))
+          ) : (
+            <div className={k("cf-empty")}>No patients on the ward list.</div>
+          )}
+        </div>
+      </WardPage>
+    );
+  }
 
   const nurseOptions = nurses.map((n) => ({
     id: n.id,

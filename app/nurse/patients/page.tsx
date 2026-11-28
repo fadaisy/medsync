@@ -4,6 +4,10 @@ import Link from "next/link";
 import { UsersIcon } from "lucide-react";
 
 import { StatusWord } from "@/components/emr/status-word";
+import { NeedsYou, NextUp, PatientRows, ShowAs } from "@/components/nurse-ward/screens";
+import { k, WardPage } from "@/components/nurse-ward/ui";
+import { loadDeskFrame } from "@/lib/nurse/desk-frame";
+import { nurseWardV2LiveFor } from "@/lib/nurse/feature";
 import { bySickest } from "@/lib/nurse/news-summary";
 import { listNursePatientPanel } from "@/lib/nurse/patient-access";
 import { requireNurseScope } from "@/lib/nurse/scope";
@@ -22,10 +26,13 @@ const BASIS_LABEL: Record<string, string> = {
 export default async function NursePatientsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string }>;
+  searchParams: Promise<{ view?: string; q?: string; late?: string }>;
 }) {
-  const cards = (await searchParams).view === "cards";
+  const sp = await searchParams;
+  const cards = sp.view === "cards";
   const scope = await requireNurseScope();
+  if (nurseWardV2LiveFor(scope.hospitalId))
+    return <MyPatients cards={cards} q={sp.q ?? ""} lateOnly={sp.late === "1"} />;
   const rows = await listNursePatientPanel({
     nurseUserId: scope.userId,
     hospitalId: scope.hospitalId,
@@ -289,4 +296,77 @@ function formatRelative(iso: string): string {
   const diffD = Math.round(diffH / 24);
   if (diffD < 7) return `${diffD}d ago`;
   return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+/** ADR 0546: prototype v82's My patients, sickest first, with the "Needs you" queue beside it. */
+async function MyPatients({
+  cards,
+  q,
+  lateOnly,
+}: {
+  cards: boolean;
+  q: string;
+  lateOnly: boolean;
+}) {
+  const f = await loadDeskFrame();
+  const now = new Date();
+  const find = q.trim().toLowerCase();
+  const list = f.list.filter(
+    (p) => (!find || p.patientCode.toLowerCase().includes(find)) && (!lateOnly || p.news.late),
+  );
+  const keep = (more: Record<string, string>) => {
+    const u = new URLSearchParams({
+      ...(find ? { q } : {}),
+      ...(cards ? { view: "cards" } : {}),
+      ...(lateOnly ? { late: "1" } : {}),
+      ...more,
+    });
+    for (const [key, v] of [...u]) if (!v) u.delete(key);
+    return `/nurse/patients${u.size ? `?${u}` : ""}`;
+  };
+  const late = f.list.filter((p) => p.news.late).length;
+  return (
+    <div className={k(cards && "cards")} style={{ display: "contents" }}>
+      <WardPage
+        title="My patients"
+        now={now}
+        stats={[
+          [f.patients, "patients"],
+          [f.dueHour, "due in the next hour"],
+          [late, "vitals overdue"],
+        ]}
+        controls={
+          <>
+            <div className={k("seg", "flt")} role="group" aria-label="Filters">
+              <Link
+                href={keep({ late: lateOnly ? "" : "1" })}
+                prefetch={false}
+                className={k(lateOnly && "on")}
+                aria-current={lateOnly ? "true" : undefined}
+              >
+                Late only
+              </Link>
+            </div>
+            <ShowAs cards={cards} base={keep({ view: "" })} />
+          </>
+        }
+        side={
+          f.inCharge ? undefined : (
+            <NeedsYou items={f.todo} now={now} who={f.userName.split(" ")[0] ?? ""} />
+          )
+        }
+      >
+        <NextUp items={f.todo} now={now} />
+        <PatientRows
+          now={now}
+          empty={
+            find || lateOnly
+              ? `No patient matches${find ? ` “${q}”` : ""}${lateOnly ? " with vitals late" : ""}.`
+              : "No patients on your list yet. The nurse in charge pairs you with patients for the shift."
+          }
+          groups={[["Sickest first", `${f.wardName} · today`, list]]}
+        />
+      </WardPage>
+    </div>
+  );
 }
